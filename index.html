@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>คำนวณยาน้ำเชื่อมเด็ก — เวอร์ชัน 0.9</title>
+  <style>
+    :root { --bg:#f7fafc; --card:#fff; --ink:#0f172a; --muted:#475569; --accent:#16a34a; --accent2:#0ea5e9; --warn:#b45309; --ring:#cbd5e1; }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial,"Noto Sans"}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    h1{margin:0 0 6px;font-size:clamp(1.3rem,1.8vw+1rem,1.9rem)}
+    h2{margin:0 0 8px;color:var(--muted);font-size:1rem}
+    .grid{display:grid;gap:16px;grid-template-columns:1fr}
+    @media(min-width:980px){.grid{grid-template-columns:1.1fr .9fr}}
+    .card{background:var(--card);border:1px solid var(--ring);border-radius:16px;padding:16px;box-shadow:0 4px 18px rgba(2,6,23,.06)}
+    label{display:block;margin:0 0 6px;color:var(--muted);font-size:.92rem}
+    input[type="number"],input[type="text"],select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--ring);font-size:1rem;outline:none}
+    input:focus,select:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(14,165,233,.15)}
+    .row{display:grid;gap:12px;grid-template-columns:1fr}
+    @media(min-width:640px){.row{grid-template-columns:repeat(2,1fr)}}
+    .btn{border-radius:999px;border:1px solid transparent;padding:9px 14px;font-weight:600;cursor:pointer}
+    .btn-primary{background:var(--accent);color:#fff}
+    .btn-outline{background:transparent;border-color:var(--accent2);color:var(--accent2)}
+    .btn-ghost{background:transparent;color:var(--muted)}
+    .muted{color:var(--muted);font-size:.9rem}
+    .kpi{display:grid;gap:12px;grid-template-columns:repeat(2,1fr)}
+    .kpi .item{background:#f8fafc;border:1px dashed var(--ring);border-radius:12px;padding:12px;text-align:center}
+    .kpi .item h3{margin:0;font-size:clamp(1.3rem,2.6vw,1.8rem)}
+    .hr{height:1px;background:var(--ring);margin:12px 0}
+    .callout{background:#ecfdf5;border:1px solid #bbf7d0;color:#065f46;padding:10px 12px;border-radius:12px}
+  </style>
+  <!-- pdf.js for in-browser PDF text extraction (works on GitHub Pages) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+</head>
+<body>
+  <div class="container">
+    <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+      <div>
+        <h1>โปรแกรมคำนวณยาน้ำเชื่อมสำหรับเด็ก</h1>
+        <div class="muted">เวอร์ชัน 0.9 • คำนวณแบบ <b>mg/kg</b> หรือ <b>ตามช่วงอายุ</b> และแปลงเป็น <b>mL</b> จากความแรงยาน้ำ (mg/mL)</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: inputs -->
+      <section class="card">
+        <h2>1) เลือกผลิตภัณฑ์</h2>
+        <div class="row">
+          <div>
+            <label for="product">ยาน้ำเชื่อม</label>
+            <select id="product"></select>
+          </div>
+          <div>
+            <label for="concentration">ความแรง (mg / mL)</label>
+            <input id="concentration" type="number" step="0.1" min="0.1" />
+          </div>
+        </div>
+        <div class="hr"></div>
+        <h2>2) ข้อมูลผู้ป่วย</h2>
+        <div class="row">
+          <div>
+            <label for="weight">น้ำหนักเด็ก (กก.)</label>
+            <input id="weight" type="number" min="1" step="0.1" placeholder="เช่น 12.5" />
+          </div>
+          <div>
+            <label for="ageYears">อายุ <span class="muted">ปี(เดือน)</span></label>
+            <div style="display:flex;gap:8px">
+              <input id="ageYears" type="number" min="0" step="1" placeholder="ปี เช่น 2" style="flex:1" />
+              <input id="ageMonthsPart" type="number" min="0" max="11" step="1" placeholder="เดือน เช่น 3" style="flex:1" />
+            </div>
+            <div class="muted" id="agePreview">รวม 0 เดือน</div>
+          </div>
+        </div>
+
+        <div id="mgkgBlock" style="display:none;margin-top:12px">
+          <div class="row">
+            <div>
+              <label for="mgPerKg">ขนาด (mg/kg/ครั้ง)</label>
+              <input id="mgPerKg" type="number" step="0.5" />
+              <div class="muted" id="mgkgHint"></div>
+            </div>
+            <div>
+              <label for="rounding">การปัดเศษปริมาตร</label>
+              <select id="rounding">
+                <option value="0.1">0.1 mL</option>
+                <option value="0.5" selected>0.5 mL</option>
+                <option value="1">1 mL</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="ageBandBlock" style="display:none;margin-top:12px">
+          <div class="row">
+            <div>
+              <label for="rounding2">การปัดเศษปริมาตร</label>
+              <select id="rounding2">
+                <option value="0.1">0.1 mL</option>
+                <option value="0.5" selected>0.5 mL</option>
+                <option value="1">1 mL</option>
+              </select>
+            </div>
+            <div>
+              <label>ข้อความช่วงอายุ</label>
+              <div class="callout" id="ageBandHint">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="btn btn-primary" id="calcBtn">คำนวณ</button>
+          <button class="btn btn-outline" id="copyBtn">คัดลอกผลลัพธ์</button>
+          <button class="btn btn-ghost" id="resetBtn">ล้างค่า</button>
+        </div>
+
+        <div class="hr"></div>
+        <details>
+          <summary>+ เพิ่มผลิตภัณฑ์ (แบบ mg/kg)</summary>
+          <div class="row" style="margin-top:8px">
+            <div><label>ชื่อ</label><input id="newName" type="text" placeholder="เช่น Paracetamol 250 mg/5 mL" /></div>
+            <div><label>ความแรง (mg/mL)</label><input id="newConc" type="number" min="0.1" step="0.1" placeholder="เช่น 24" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label>ช่วง mg/kg (เช่น 10-15)</label><input id="newRange" type="text" placeholder="10-15" /></div>
+            <div><label>ค่าเริ่มต้น mg/kg</label><input id="newDefault" type="number" step="0.5" placeholder="15" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label>เว้นระยะอย่างน้อย (ชม.)</label><input id="newInterval" type="number" step="1" placeholder="4" /></div>
+            <div><label>สูงสุด/วัน (mg/kg) — ถ้ามี</label><input id="newMaxPerKg" type="number" step="1" /></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label>สูงสุด/วัน (mg) — ถ้ามี</label><input id="newMaxAbs" type="number" step="1" /></div>
+            <div><label>สูงสุด/ครั้ง (mg) — ถ้ามี</label><input id="newMaxDose" type="number" step="1" /></div>
+          </div>
+          <div style="margin-top:8px"><button class="btn btn-primary" id="addProductBtn">เพิ่มผลิตภัณฑ์</button></div>
+        </details>
+      </section>
+
+      <!-- RIGHT: results & catalog list -->
+      <aside class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <h2 style="margin:0">ผลลัพธ์</h2>
+          <button class="btn btn-ghost" id="resetCatalogBtn" title="คืนค่ารายการเริ่มต้น">รีเซ็ต</button>
+        </div>
+        <div class="kpi" style="margin-top:8px">
+          <div class="item"><div class="muted">ขนาดยาต่อครั้ง</div><h3 id="doseMl">— mL</h3></div>
+          <div class="item"><div class="muted">คิดเป็น (มิลลิกรัม)</div><h3 id="doseMg">— mg</h3></div>
+          <div class="item"><div class="muted">เว้นครั้ง</div><h3 id="interval">— ชม.</h3></div>
+          <div class="item"><div class="muted">ไม่เกิน/วัน</div><h3 id="dailyMax">—</h3></div>
+        </div>
+        <div class="callout" id="notes" style="margin-top:8px">เลือกยาและกรอกน้ำหนัก/อายุ เพื่อคำนวณครับ</div>
+        <div class="muted" id="warnings" style="margin-top:6px"></div>
+
+        <div class="hr"></div>
+        <h2 style="margin:0 0 6px">การคำนวณปริมาตรรวม/จำนวนขวด</h2>
+        <div class="row">
+          <div>
+            <label>ปริมาตรต่อครั้ง (มล.)</label>
+            <input id="perDoseMl" type="number" step="0.1" placeholder="เช่น 5" />
+          </div>
+          <div>
+            <label>จำนวนครั้งต่อวัน</label>
+            <input id="timesPerDay" type="number" step="1" placeholder="เช่น 3" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label>จำนวนวัน</label>
+            <input id="days" type="number" step="1" placeholder="เช่น 5" />
+          </div>
+          <div>
+            <label>ปริมาตรต่อขวด (มล.) — ถ้ามี</label>
+            <input id="bottleSizeMl" type="number" step="1" placeholder="เช่น 60" />
+          </div>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button class="btn btn-primary" id="calcTotalBtn">คำนวณปริมาตร</button>
+        </div>
+        <div id="totalCourseResult" class="callout" style="display:none;margin-top:8px"></div>
+
+        <div class="hr"></div>
+        <h2 style="margin:0 0 6px">รายการตัวอย่าง (แก้ไขได้)</h2>
+        <div class="muted" style="margin-bottom:6px">หมายเหตุ: ค่าลิฟลอตและการอ้างอิง (paracetamol/ibuprofen/cetirizine) ตั้งตามแหล่งอ้างอิงสากล — โปรดตรวจฉลากจริงของผลิตภัณฑ์ในไทยก่อนใช้</div>
+        <div id="catalogList"></div>
+
+        <div class="hr"></div>
+        <h2 style="margin:0 0 6px">ข้อความ/อ้างอิงจาก PDF</h2>
+        <div class="muted" style="margin-bottom:6px">เลือกไฟล์ <b>pediatricdose.pdf</b> (หรือไฟล์อ้างอิงอื่น) ระบบจะดึงข้อความภายในมาแสดง (ทำงานในเครื่องคุณ)</div>
+        <input id="pdfInput" type="file" accept="application/pdf" />
+        <div id="pdfStatus" class="muted" style="margin-top:6px"></div>
+        <div id="pdfText" class="callout" style="display:none; white-space:pre-wrap; margin-top:8px"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+  // ---------- Data Model (v0.9) ----------
+  const catalog = [
+    { id:'pcm120', name:'Paracetamol 120 mg/5 mL (เด็กเล็ก)', ingredient:'Paracetamol', concentrationMgPer5mL:120,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[10,15], defaultMgPerKg:15, minIntervalHours:4, maxDosesPerDay:6, maxDailyMgPerKg:60, maxDailyMgAbsolute:4000, maxSingleDoseMg:1000, notes:'10–15 mg/kg/ครั้ง q4–6h; ไม่เกิน 60 mg/kg/วัน หรือ 4 g/วัน' } },
+    { id:'pcm250', name:'Paracetamol 250 mg/5 mL (6+)', ingredient:'Paracetamol', concentrationMgPer5mL:250,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[10,15], defaultMgPerKg:15, minIntervalHours:4, maxDosesPerDay:6, maxDailyMgPerKg:60, maxDailyMgAbsolute:4000, maxSingleDoseMg:1000, notes:'ตรวจสอบอายุให้เหมาะกับความแรง 250 mg/5 mL' } },
+    { id:'ibu100', name:'Ibuprofen 100 mg/5 mL (เด็ก)', ingredient:'Ibuprofen', concentrationMgPer5mL:100,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[5,10], defaultMgPerKg:10, minIntervalHours:6, maxDosesPerDay:4, maxDailyMgPerKg:40, maxDailyMgAbsolute:1200, maxSingleDoseMg:400, notes:'5–10 mg/kg/ครั้ง q6–8h; ใช้ด้วยความระมัดระวังในเด็ก <6 เดือน/โรคไต/แผลในกระเพาะ' } },
+    { id:'ctm2', name:'Chlorpheniramine (CPM) 2 mg/5 mL', ingredient:'Chlorpheniramine', concentrationMgPer5mL:2,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[0.0875,0.12], defaultMgPerKg:0.1, minIntervalHours:6, maxDosesPerDay:4, notes:'0.35 mg/kg/วัน แบ่งให้วันละ 3–4 ครั้ง → ~0.09–0.12 mg/kg/ครั้ง' } },
+    { id:'benadyl12_5', name:'Diphenhydramine (Benadyl) 12.5 mg/5 mL', ingredient:'Diphenhydramine', concentrationMgPer5mL:12.5,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[1.25,1.67], defaultMgPerKg:1.25, minIntervalHours:6, maxDosesPerDay:4, notes:'5 mg/kg/วัน แบ่ง 3–4 ครั้ง; ห้ามใช้ในเด็ก <1 ปี' } },
+    { id:'hydro10', name:'Hydroxyzine 10 mg/5 mL', ingredient:'Hydroxyzine', concentrationMgPer5mL:10,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[0.5,0.67], defaultMgPerKg:0.5, minIntervalHours:6, maxDosesPerDay:4, notes:'2 mg/kg/วัน แบ่ง 3–4 ครั้ง → ~0.5–0.67 mg/kg/ครั้ง' } },
+    { id:'ketotifen1', name:'Ketotifen 1 mg/5 mL', ingredient:'Ketotifen', concentrationMgPer5mL:1,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[0.025,0.025], defaultMgPerKg:0.025, minIntervalHours:12, maxDosesPerDay:2, notes:'0.025 mg/kg/ครั้ง วันละ 2 ครั้ง' } },
+    { id:'pseudo30', name:'Pseudoephedrine 30 mg/5 mL', ingredient:'Pseudoephedrine', concentrationMgPer5mL:30,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[1.33,1.33], defaultMgPerKg:1.33, minIntervalHours:8, maxDosesPerDay:3, notes:'4 mg/kg/วัน แบ่ง 3 ครั้ง → ~1.33 mg/kg/ครั้ง; หลีกเลี่ยงในเด็ก <2 ปี' } },
+    { id:'salbutamol2', name:'Salbutamol 2 mg/5 mL', ingredient:'Salbutamol', concentrationMgPer5mL:2,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[0.1,0.1], defaultMgPerKg:0.1, minIntervalHours:6, maxDosesPerDay:4, notes:'0.1 mg/kg/ครั้ง ทุก 6 ชม.' } },
+    { id:'domperi5', name:'Domperidone 5 mg/5 mL', ingredient:'Domperidone', concentrationMgPer5mL:5,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[0.2,0.4], defaultMgPerKg:0.3, minIntervalHours:8, maxDosesPerDay:3, notes:'0.2–0.4 mg/kg/ครั้ง วันละ 3 ครั้ง ก่อนอาหาร' } },
+    { id:'amoxi125', name:'Amoxicillin 125 mg/5 mL', ingredient:'Amoxicillin', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[6.7,16.7], defaultMgPerKg:12.5, minIntervalHours:8, maxDosesPerDay:3, notes:'20–50 mg/kg/วัน แบ่งวันละ 3 ครั้ง → ~6.7–16.7 mg/kg/ครั้ง' } },
+    { id:'amoxi250', name:'Amoxicillin 250 mg/5 mL', ingredient:'Amoxicillin', concentrationMgPer5mL:250,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[6.7,16.7], defaultMgPerKg:12.5, minIntervalHours:8, maxDosesPerDay:3, notes:'20–50 mg/kg/วัน แบ่งวันละ 3 ครั้ง' } },
+    { id:'augmentin228', name:'Amoxicillin/Clavulanate 228.5 mg/5 mL', ingredient:'Amoxicillin/Clavulanate', concentrationMgPer5mL:228.5,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[12.5,22.5], defaultMgPerKg:20, minIntervalHours:12, maxDosesPerDay:2, notes:'25–45 mg/kg/วัน (คิดตาม amoxicillin) แบ่งวันละ 2 ครั้ง' } },
+    { id:'cefaclor125', name:'Cefaclor 125 mg/5 mL', ingredient:'Cefaclor', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[6.7,13.3], defaultMgPerKg:10, minIntervalHours:8, maxDosesPerDay:3, notes:'20–40 mg/kg/วัน แบ่งวันละ 3 ครั้ง' } },
+    { id:'cephalexin125', name:'Cephalexin (Ibilex) 125 mg/5 mL', ingredient:'Cephalexin', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[6.25,12.5], defaultMgPerKg:10, minIntervalHours:6, maxDosesPerDay:4, notes:'25–50 mg/kg/วัน แบ่งวันละ 3–4 ครั้ง ก่อนอาหาร' } },
+    { id:'cefdinir125_od', name:'Cefdinir 125 mg/5 mL (วันละครั้ง)', ingredient:'Cefdinir', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[14,14], defaultMgPerKg:14, minIntervalHours:24, maxDosesPerDay:1, notes:'14 mg/kg/ครั้ง วันละครั้ง' } },
+    { id:'cefdinir125_bid', name:'Cefdinir 125 mg/5 mL (วันละ 2 ครั้ง)', ingredient:'Cefdinir', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[7,7], defaultMgPerKg:7, minIntervalHours:12, maxDosesPerDay:2, notes:'7 mg/kg/ครั้ง วันละ 2 ครั้ง' } },
+    { id:'ery125', name:'Erythromycin 125 mg/5 mL', ingredient:'Erythromycin', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[7.5,12.5], defaultMgPerKg:10, minIntervalHours:6, maxDosesPerDay:4, notes:'30–50 mg/kg/วัน แบ่งวันละ 4 ครั้ง' } },
+    { id:'dicloxa62_5', name:'Dicloxacillin 62.5 mg/5 mL', ingredient:'Dicloxacillin', concentrationMgPer5mL:62.5,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[3.1,6.25], defaultMgPerKg:5, minIntervalHours:6, maxDosesPerDay:4, notes:'12.5–25 mg/kg/วัน แบ่งวันละ 4 ครั้ง ก่อนอาหาร' } },
+    { id:'penv125', name:'Penicillin V 125 mg/5 mL', ingredient:'Penicillin V', concentrationMgPer5mL:125,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[6.25,12.5], defaultMgPerKg:10, minIntervalHours:6, maxDosesPerDay:4, notes:'25–50 mg/kg/วัน แบ่งวันละ 4 ครั้ง ก่อนอาหาร' } },
+    { id:'tmp40', name:'Cotrimoxazole (คิดตาม TMP) 40 mg/5 mL', ingredient:'Trimethoprim (ใน Cotrimoxazole)', concentrationMgPer5mL:40,
+      rule:{ type:'mg_per_kg', mgPerKgRange:[4,4], defaultMgPerKg:4, minIntervalHours:12, maxDosesPerDay:2, notes:'4 mg/kg/ครั้ง (คิดตาม TMP) ทุก 12 ชม.' } },
+    { id:'bromhexine4', name:'Bromhexine 4 mg/5 mL', ingredient:'Bromhexine', concentrationMgPer5mL:4,
+      rule:{ type:'age_band', unit:'mL', minIntervalHours:6, bands:[
+        { minMonths:0,  maxMonths:23, doseMl:1.25, freqPerDay:3, label:'<2 ปี: 1 mg (1.25 mL) วันละ 3–4 ครั้ง' },
+        { minMonths:24, maxMonths:59, doseMl:2.5,  freqPerDay:3, label:'2–5 ปี: 2 mg (2.5 mL) วันละ 3–4 ครั้ง' },
+        { minMonths:60, maxMonths:119,doseMl:5,    freqPerDay:3, label:'5–10 ปี: 4 mg (5 mL) วันละ 3–4 ครั้ง' },
+        { minMonths:120,maxMonths:240,doseMl:10,   freqPerDay:3, label:'>10 ปี: 8 mg (10 mL) วันละ 3–4 ครั้ง' }
+      ], notes:'ตามตารางขนาดยาเด็ก' } },
+    { id:'cet1', name:'Cetirizine 1 mg/mL (น้ำเชื่อม)', ingredient:'Cetirizine', concentrationMgPer5mL:5,
+      rule:{ type:'age_band', unit:'mL', minIntervalHours:24, bands:[
+        { minMonths:6,  maxMonths:23, doseMl:2.5, maxDailyMl:5,  freqPerDay:1, label:'6–23 เดือน: 2.5 mL OD (อาจ q12h; max 5 mL/วัน)' },
+        { minMonths:24, maxMonths:71, doseMl:2.5, altDoseMl:5, maxDailyMl:5, freqPerDay:1, label:'2–5 ปี: 2.5 mL OD หรือ 2.5 mL q12h (max 5 mL/วัน)' },
+        { minMonths:72, maxMonths:216,doseMl:5,   maxDailyMl:10, freqPerDay:1, label:'≥6 ปี: 5–10 mL OD (max 10 mL/วัน)' }
+      ], notes:'ตามฉลาก Children\'s Cetirizine 1 mg/mL' } }
+  ];
+  const defaultCatalog = JSON.parse(JSON.stringify(catalog));
+
+  // ---------- DOM ----------
+  const productSel = document.getElementById('product');
+  const concentrationInput = document.getElementById('concentration');
+  const weightInput = document.getElementById('weight');
+  const ageYearsInput = document.getElementById('ageYears');
+  const ageMonthsPartInput = document.getElementById('ageMonthsPart');
+  const agePreview = document.getElementById('agePreview');
+  const mgkgBlock = document.getElementById('mgkgBlock');
+  const mgPerKgInput = document.getElementById('mgPerKg');
+  const mgkgHint = document.getElementById('mgkgHint');
+  const ageBandBlock = document.getElementById('ageBandBlock');
+  const ageBandHint = document.getElementById('ageBandHint');
+  const roundingSel = document.getElementById('rounding');
+  const roundingSel2 = document.getElementById('rounding2');
+  const doseMlEl = document.getElementById('doseMl');
+  const doseMgEl = document.getElementById('doseMg');
+  const intervalEl = document.getElementById('interval');
+  const dailyMaxEl = document.getElementById('dailyMax');
+  const notesEl = document.getElementById('notes');
+  const warningsEl = document.getElementById('warnings');
+  const calcBtn = document.getElementById('calcBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const catalogList = document.getElementById('catalogList');
+  const perDoseMlInput = document.getElementById('perDoseMl');
+  const timesPerDayInput = document.getElementById('timesPerDay');
+  const daysInput = document.getElementById('days');
+  const bottleSizeMlInput = document.getElementById('bottleSizeMl');
+  const totalCourseResult = document.getElementById('totalCourseResult');
+  const calcTotalBtn = document.getElementById('calcTotalBtn');
+  const resetCatalogBtn = document.getElementById('resetCatalogBtn');
+
+  let state = { selected: null };
+
+  // ---------- Helpers ----------
+  function mgPerMl(v){ return v; }
+  function roundTo(v, step){ const inv = 1/step; return Math.round(v*inv)/inv; }
+  function clamp(n, min, max){ return Math.min(Math.max(n,min),max); }
+
+  // ---------- Product list (render/edit/delete) ----------
+  function renderCatalogList(){
+    catalogList.innerHTML = '';
+    for (var i=0;i<catalog.length;i++){
+      var item = catalog[i];
+      var div = document.createElement('div');
+      div.style.border='1px solid var(--ring)';div.style.borderRadius='12px';div.style.padding='10px';div.style.marginBottom='8px';
+      var concPerMl = item.concentrationMgPer5mL / 5;
+      var ruleText = (item.rule.type==='mg_per_kg') ? ('mg/kg '+item.rule.mgPerKgRange[0]+'–'+item.rule.mgPerKgRange[1]+' q'+item.rule.minIntervalHours+'h') : 'ตามช่วงอายุ';
+      var headHtml = '\n      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">\n        <div>\n          <div style="font-weight:700">'+item.name+'</div>\n          <div class="muted">'+(item.ingredient||'')+' • '+concPerMl+' mg/mL</div>\n          <div class="muted" style="margin-top:4px">กติกา: '+ruleText+'</div>\n        </div>\n        <div style="display:flex;gap:6px">\n          <button class="btn btn-ghost" onclick="selectProduct(\''+item.id+'\')">เลือก</button>\n          <button class="btn btn-outline" onclick="openEdit(\''+item.id+'\')">แก้ไข</button>\n          <button class="btn btn-ghost" onclick="deleteProduct(\''+item.id+'\')">ลบ</button>\n        </div>\n      </div>';
+
+      var editHtml = '';
+      if (item.rule.type === 'mg_per_kg'){
+        editHtml = '\n      <div id="panel_'+item.id+'" style="display:none;margin-top:8px;border-top:1px dashed var(--ring);padding-top:8px">\n        <div class="row">\n          <div><label>ชื่อ</label><input id="name_'+item.id+'" type="text" value="'+item.name+'"></div>\n          <div><label>ความแรง (mg/mL)</label><input id="conc_'+item.id+'" type="number" step="0.1" value="'+concPerMl+'"></div>\n        </div>\n        <div class="row" style="margin-top:8px">\n          <div><label>ช่วง mg/kg (min)</label><input id="min_'+item.id+'" type="number" step="0.5" value="'+item.rule.mgPerKgRange[0]+'"></div>\n          <div><label>ช่วง mg/kg (max)</label><input id="max_'+item.id+'" type="number" step="0.5" value="'+item.rule.mgPerKgRange[1]+'"></div>\n        </div>\n        <div class="row" style="margin-top:8px">\n          <div><label>ค่าเริ่มต้น mg/kg</label><input id="def_'+item.id+'" type="number" step="0.5" value="'+item.rule.defaultMgPerKg+'"></div>\n          <div><label>เว้นอย่างน้อย (ชม.)</label><input id="ival_'+item.id+'" type="number" step="1" value="'+item.rule.minIntervalHours+'"></div>\n        </div>\n        <div class="row" style="margin-top:8px">\n          <div><label>ครั้งสูงสุด/วัน</label><input id="maxdoseperday_'+item.id+'" type="number" step="1" value="'+(item.rule.maxDosesPerDay||4)+'"></div>\n          <div><label>สูงสุด/วัน (mg/kg)</label><input id="maxkg_'+item.id+'" type="number" step="1" value="'+(item.rule.maxDailyMgPerKg||'')+'"></div>\n        </div>\n        <div class="row" style="margin-top:8px">\n          <div><label>สูงสุด/วัน (mg)</label><input id="maxabs_'+item.id+'" type="number" step="1" value="'+(item.rule.maxDailyMgAbsolute||'')+'"></div>\n          <div><label>สูงสุด/ครั้ง (mg)</label><input id="maxsingle_'+item.id+'" type="number" step="1" value="'+(item.rule.maxSingleDoseMg||'')+'"></div>\n        </div>\n        <div style="margin-top:8px"><label>หมายเหตุ</label><input id="notes_'+item.id+'" type="text" value="'+(item.rule.notes||'')+'"></div>\n        <div style="margin-top:8px;display:flex;gap:8px">\n          <button class="btn btn-primary" onclick="saveProduct(\''+item.id+'\')">บันทึก</button>\n          <button class="btn btn-ghost" onclick="closeEdit(\''+item.id+'\')">ยกเลิก</button>\n        </div>\n      </div>';
+      } else {
+        var bandsJson = JSON.stringify(item.rule.bands, null, 2).replace(/</g,'&lt;');
+        editHtml = '\n      <div id="panel_'+item.id+'" style="display:none;margin-top:8px;border-top:1px dashed var(--ring);padding-top:8px">\n        <div class="row">\n          <div><label>ชื่อ</label><input id="name_'+item.id+'" type="text" value="'+item.name+'"></div>\n          <div><label>ความแรง (mg/mL)</label><input id="conc_'+item.id+'" type="number" step="0.1" value="'+concPerMl+'"></div>\n        </div>\n        <div class="row" style="margin-top:8px">\n          <div><label>เว้นอย่างน้อย (ชม.)</label><input id="ival_'+item.id+'" type="number" step="1" value="'+item.rule.minIntervalHours+'"></div>\n          <div><label>หมายเหตุ</label><input id="notes_'+item.id+'" type="text" value="'+(item.rule.notes||'')+'"></div>\n        </div>\n        <div style="margin-top:8px">\n          <label>Bands (รูปแบบ JSON)</label>\n          <textarea id="bands_'+item.id+'" style="width:100%;min-height:140px;border:1px solid var(--ring);border-radius:12px;padding:10px;font-family:ui-monospace,Menlo,Consolas">'+bandsJson+'</textarea>\n          <div class="muted">* ต้องเป็นอาร์เรย์ของออบเจกต์ที่มี minMonths,maxMonths,doseMl,(altDoseMl),maxDailyMl,freqPerDay,label</div>\n        </div>\n        <div style="margin-top:8px;display:flex;gap:8px">\n          <button class="btn btn-primary" onclick="saveProduct(\''+item.id+'\')">บันทึก</button>\n          <button class="btn btn-ghost" onclick="closeEdit(\''+item.id+'\')">ยกเลิก</button>\n        </div>\n      </div>';
+      }
+
+      div.innerHTML = headHtml + editHtml;
+      catalogList.appendChild(div);
+    }
+  }
+
+  function populateProducts(){
+    productSel.innerHTML='';
+    for (var i=0;i<catalog.length;i++){ var it=catalog[i]; var opt=document.createElement('option'); opt.value=it.id; opt.textContent=it.name; productSel.appendChild(opt); }
+  }
+
+  function openEdit(id){ var p=document.getElementById('panel_'+id); if(p) p.style.display='block'; }
+  function closeEdit(id){ var p=document.getElementById('panel_'+id); if(p) p.style.display='none'; }
+  function saveProduct(id){
+    var idx=catalog.findIndex(function(x){return x.id===id}); if(idx<0) return; var item=catalog[idx];
+    item.name = (document.getElementById('name_'+id).value || item.name);
+    item.concentrationMgPer5mL = Number(document.getElementById('conc_'+id).value || (item.concentrationMgPer5mL/5)) * 5;
+    if(item.rule.type==='mg_per_kg'){
+      var mn=Number(document.getElementById('min_'+id).value || item.rule.mgPerKgRange[0]);
+      var mx=Number(document.getElementById('max_'+id).value || item.rule.mgPerKgRange[1]);
+      var df=Number(document.getElementById('def_'+id).value || item.rule.defaultMgPerKg);
+      var iv=Number(document.getElementById('ival_'+id).value || item.rule.minIntervalHours);
+      var mdpd=Number(document.getElementById('maxdoseperday_'+id).value || item.rule.maxDosesPerDay || 4);
+      var mkg=Number(document.getElementById('maxkg_'+id).value || 0) || undefined;
+      var mabs=Number(document.getElementById('maxabs_'+id).value || 0) || undefined;
+      var ms=Number(document.getElementById('maxsingle_'+id).value || 0) || undefined;
+      var notes=(document.getElementById('notes_'+id).value || '');
+      item.rule.mgPerKgRange=[mn,mx]; item.rule.defaultMgPerKg=df; item.rule.minIntervalHours=iv; item.rule.maxDosesPerDay=mdpd; item.rule.maxDailyMgPerKg=mkg; item.rule.maxDailyMgAbsolute=mabs; item.rule.maxSingleDoseMg=ms; item.rule.notes=notes;
+    } else {
+      var iv2=Number(document.getElementById('ival_'+id).value || item.rule.minIntervalHours);
+      var notes2=(document.getElementById('notes_'+id).value || '');
+      var bandsTxt=document.getElementById('bands_'+id).value; try{ if(bandsTxt) item.rule.bands=JSON.parse(bandsTxt); }catch(e){ alert('รูปแบบ Bands JSON ไม่ถูกต้อง'); return; }
+      item.rule.minIntervalHours=iv2; item.rule.notes=notes2;
+    }
+    closeEdit(id); populateProducts(); renderCatalogList();
+  }
+
+  function deleteProduct(id){ if(!confirm('ลบรายการนี้หรือไม่?')) return; var idx=catalog.findIndex(function(x){return x.id===id}); if(idx<0) return; var deleting = state.selected && state.selected.id===id; catalog.splice(idx,1); populateProducts(); renderCatalogList(); if(deleting){ if(catalog[0]) selectProduct(catalog[0].id); else state.selected=null; } }
+
+  // --- resetCatalog MUST be defined before event binding ---
+  function resetCatalog(){
+    while(catalog.length) catalog.pop();
+    for (var i=0;i<defaultCatalog.length;i++){ catalog.push(JSON.parse(JSON.stringify(defaultCatalog[i]))); }
+    populateProducts(); renderCatalogList(); if(catalog[0]) selectProduct(catalog[0].id);
+  }
+
+  // ---------- Selection & Calc ----------
+  function selectProduct(id){ productSel.value=id; onProductChange(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+  function onProductChange(){
+    var id=productSel.value; var item=catalog.find(function(x){return x.id===id}); state.selected=item||null; warningsEl.textContent=''; if(!item) return;
+    concentrationInput.value = item.concentrationMgPer5mL / 5;
+    if(item.rule.type==='mg_per_kg'){
+      mgkgBlock.style.display=''; ageBandBlock.style.display='none';
+      var min=item.rule.mgPerKgRange[0], max=item.rule.mgPerKgRange[1];
+      mgPerKgInput.value=item.rule.defaultMgPerKg; mgPerKgInput.min=min; mgPerKgInput.max=max;
+      mgkgHint.textContent='ช่วงที่ยอมรับได้: '+min+'–'+max+' mg/kg/ครั้ง • เว้นอย่างน้อย '+item.rule.minIntervalHours+' ชม.';
+      notesEl.innerHTML=item.rule.notes||'';
+    } else {
+      mgkgBlock.style.display='none'; ageBandBlock.style.display='';
+      ageBandHint.innerHTML = item.rule.bands.map(function(b){return '• '+b.label}).join('<br>');
+      notesEl.innerHTML=item.rule.notes||'';
+    }
+    doseMlEl.textContent='— mL'; doseMgEl.textContent='— mg'; intervalEl.textContent='— ชม.'; dailyMaxEl.textContent='—';
+  }
+
+  function calc(){
+    var item=state.selected; if(!item){ alert('กรุณาเลือกผลิตภัณฑ์'); return; }
+    var conc=Number(concentrationInput.value||0);
+    var weight=Number(weightInput.value||0);
+    var ageMonths=(Number(ageYearsInput.value||0)*12)+Number(ageMonthsPartInput.value||0);
+    if(!conc||conc<=0){ alert('ความแรง (mg/mL) ไม่ถูกต้อง'); return; }
+    warningsEl.textContent = (ageMonths<1) ? 'คำเตือน: ทารกอายุต่ำกว่า 1 เดือน ควรปรึกษาแพทย์ก่อนใช้ยา' : '';
+    var mgml = mgPerMl(conc);
+
+    if(item.rule.type==='mg_per_kg'){
+      if(!weight){ alert('กรุณากรอกน้ำหนักเด็ก (กก.)'); return; }
+      var m=Number(mgPerKgInput.value||0); var range=item.rule.mgPerKgRange; var doseMgRaw=clamp(weight*m, weight*range[0], weight*range[1]); var doseMg=doseMgRaw; if(item.rule.maxSingleDoseMg) doseMg=Math.min(doseMg,item.rule.maxSingleDoseMg);
+      var doseMl=doseMg/mgml; var rounding=Number(roundingSel.value); doseMl=roundTo(doseMl,rounding);
+      doseMlEl.textContent=doseMl.toFixed((rounding<0.5)?1:1)+' mL'; doseMgEl.textContent=Math.round(doseMg)+' mg';
+      intervalEl.textContent=item.rule.minIntervalHours+'–'+(item.rule.minIntervalHours+2)+' ชม.';
+      var maxDailyByKg=item.rule.maxDailyMgPerKg? item.rule.maxDailyMgPerKg*weight : Infinity; var caps=[]; if(isFinite(maxDailyByKg)) caps.push(Math.round(maxDailyByKg)+' mg/วัน'); if(item.rule.maxDailyMgAbsolute) caps.push(item.rule.maxDailyMgAbsolute+' mg/วัน'); dailyMaxEl.textContent=caps.length? caps.join(' หรือ '):'—'; notesEl.innerHTML=item.rule.notes||'';
+      if(perDoseMlInput){ perDoseMlInput.value=doseMl.toFixed(1); if(!timesPerDayInput.value){ var dft=item.rule.maxDosesPerDay || Math.max(1, Math.floor(24/(item.rule.minIntervalHours||6))); timesPerDayInput.value=dft; } }
+    } else {
+      var rounding2=Number(roundingSel2.value); var band=item.rule.bands.find(function(b){return ageMonths>=b.minMonths && ageMonths<=b.maxMonths}); if(!band){ warningsEl.textContent='ไม่พบช่วงอายุที่เหมาะสม'; return; }
+      var doseMlRaw=band.doseMl; var doseMl=roundTo(doseMlRaw,rounding2); var doseMg=doseMl*mgml; doseMlEl.textContent=doseMl.toFixed((rounding2<0.5)?1:1)+' mL'; doseMgEl.textContent=Math.round(doseMg)+' mg';
+      if(band.freqPerDay && band.freqPerDay>0){ var approx=Math.round(24/band.freqPerDay); intervalEl.textContent=(band.freqPerDay===1)?'วันละครั้ง':('วันละ '+band.freqPerDay+' ครั้ง (~ทุก '+approx+' ชม.)'); } else { intervalEl.textContent='ตามฉลาก'; }
+      dailyMaxEl.textContent=band.maxDailyMl? (band.maxDailyMl+' mL/วัน') : (item.rule.notes||'—'); notesEl.innerHTML=item.rule.notes||''; if(perDoseMlInput){ perDoseMlInput.value=doseMl.toFixed(1); if(band.freqPerDay) timesPerDayInput.value=band.freqPerDay; }
+    }
+  }
+
+  function copyResult(){ var _y=Number(ageYearsInput.value||0), _m=Number(ageMonthsPartInput.value||0); var text='ผลิตภัณฑ์: '+(state.selected?state.selected.name:'-')+'\nความแรง: '+(concentrationInput.value)+' mg/mL\nน้ำหนัก: '+(weightInput.value||'-')+' กก. | อายุ: '+_y+' ปี '+_m+' เดือน ('+(_y*12+_m)+' เดือน)\nขนาดยาต่อครั้ง: '+doseMlEl.textContent+' ('+doseMgEl.textContent+')\nเว้นระยะ: '+intervalEl.textContent+'\nสูงสุดต่อวัน: '+dailyMaxEl.textContent; navigator.clipboard.writeText(text).then(function(){ alert('คัดลอกผลลัพธ์แล้ว'); }); }
+
+  function resetAll(){ weightInput.value=''; ageYearsInput.value=''; ageMonthsPartInput.value=''; agePreview.textContent='รวม 0 เดือน'; mgPerKgInput.value= state.selected && state.selected.rule.defaultMgPerKg || ''; doseMlEl.textContent='— mL'; doseMgEl.textContent='— mg'; intervalEl.textContent='— ชม.'; dailyMaxEl.textContent='—'; warningsEl.textContent=''; }
+
+  function addProduct(){ var name=(document.getElementById('newName').value||'').trim(); var conc=Number(document.getElementById('newConc').value||0); var rangeTxt=(document.getElementById('newRange').value||'').trim(); var def=Number(document.getElementById('newDefault').value||0); var interval=Number(document.getElementById('newInterval').value||0); var maxPerKg=Number(document.getElementById('newMaxPerKg').value||0); var maxAbs=Number(document.getElementById('newMaxAbs').value||0); var maxDose=Number(document.getElementById('newMaxDose').value||0); if(!name||!conc||!rangeTxt||!def||!interval){ alert('กรอกให้ครบ: ชื่อ, ความแรง, ช่วง mg/kg, ค่าเริ่มต้น, เว้นชั่วโมง'); return; } var m=rangeTxt.split('-').map(function(x){return Number(x.trim())}); if(m.length!==2||!m[0]||!m[1]){ alert('ช่วง mg/kg ไม่ถูกต้อง (เช่น 10-15)'); return; } var id='custom_'+Date.now(); catalog.push({ id, name, ingredient:'', concentrationMgPer5mL:conc*5, rule:{ type:'mg_per_kg', mgPerKgRange:[m[0],m[1]], defaultMgPerKg:def, minIntervalHours:interval, maxDosesPerDay:4, maxDailyMgPerKg:maxPerKg||undefined, maxDailyMgAbsolute:maxAbs||undefined, maxSingleDoseMg:maxDose||undefined, notes:'เพิ่มโดยผู้ใช้' } }); populateProducts(); renderCatalogList(); selectProduct(id); document.getElementById('newName').value=''; document.getElementById('newConc').value=''; document.getElementById('newRange').value=''; document.getElementById('newDefault').value=''; document.getElementById('newInterval').value=''; document.getElementById('newMaxPerKg').value=''; document.getElementById('newMaxAbs').value=''; document.getElementById('newMaxDose').value=''; }
+
+  function calcTotalVol(){ var perDose=Number((perDoseMlInput&&perDoseMlInput.value)||0), perDay=Number((timesPerDayInput&&timesPerDayInput.value)||0), days=Number((daysInput&&daysInput.value)||0), bottle=Number((bottleSizeMlInput&&bottleSizeMlInput.value)||0); if(!perDose||!perDay||!days){ alert('กรอกให้ครบ: ปริมาตรต่อครั้ง, จำนวนครั้งต่อวัน, และจำนวนวัน'); return; } var total=perDose*perDay*days; var html='ปริมาตรรวมโดยประมาณ: <b>'+total.toFixed(1)+'</b> มล.'; if(bottle>0){ var nBottles=Math.ceil(total/bottle); html+='<br>จำนวนขวดขั้นต่ำ (ปัดขึ้น): <b>'+nBottles+'</b> ขวด ('+bottle+' มล./ขวด)'; } totalCourseResult.style.display='block'; totalCourseResult.innerHTML=html; }
+
+  function updateAgePreview(){ var y=Number((ageYearsInput&&ageYearsInput.value)||0); var m=Number((ageMonthsPartInput&&ageMonthsPartInput.value)||0); var total=y*12+m; if(agePreview) agePreview.textContent='รวม '+total+' เดือน'; }
+
+  // ---------- Init & Events (after all functions are defined) ----------
+  function bootInit(){ if(!catalog || catalog.length===0){ resetCatalog(); } else { populateProducts(); renderCatalogList(); if(catalog[0]) selectProduct(catalog[0].id); } updateAgePreview(); }
+  document.addEventListener('DOMContentLoaded', function(){
+    bootInit();
+    productSel.addEventListener('change', onProductChange);
+    calcBtn.addEventListener('click', calc);
+    copyBtn.addEventListener('click', copyResult);
+    resetBtn.addEventListener('click', resetAll);
+    calcTotalBtn.addEventListener('click', calcTotalVol);
+    ageYearsInput.addEventListener('input', updateAgePreview);
+    ageMonthsPartInput.addEventListener('input', updateAgePreview);
+    resetCatalogBtn.addEventListener('click', resetCatalog);
+  });
+  </script>
+<script>
+// ===== PDF import (optional) =====
+document.addEventListener('DOMContentLoaded', function(){
+  var pdfInput = document.getElementById('pdfInput');
+  var pdfStatus = document.getElementById('pdfStatus');
+  var pdfText = document.getElementById('pdfText');
+
+  async function extractPdfText(file){
+    try {
+      if (!window['pdfjsLib']) {
+        if (pdfStatus) pdfStatus.textContent = 'ไม่พบไลบรารี pdf.js — เปิดอินเทอร์เน็ตแล้วลองใหม่ หรือคัดลอกข้อความจาก PDF วางเอง';
+        return;
+      }
+      if (pdfStatus) pdfStatus.textContent = 'กำลังอ่านไฟล์…';
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let text = '';
+      const maxPages = Math.min(pdf.numPages, 15);
+      for (let p = 1; p <= maxPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        text += content.items.map(it => it.str).join(' ') + '
+';
+      }
+      text = text.replace(new RegExp('\\s+','g'), ' ').replace(new RegExp('\\s\\.', 'g'), '. ').trim();
+      if (pdfText) { pdfText.style.display = 'block'; pdfText.textContent = text; }
+      if (pdfStatus) pdfStatus.textContent = 'ดึงข้อความสำเร็จ (' + maxPages + '/' + pdf.numPages + ' หน้าแรก)';
+    } catch (err) {
+      if (pdfStatus) pdfStatus.textContent = 'อ่านไฟล์ไม่สำเร็จ: ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  if (pdfInput) {
+    pdfInput.addEventListener('change', function(e){
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      extractPdfText(f);
+    });
+  }
+});
+</script>
+</body>
+</html>
